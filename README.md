@@ -1,97 +1,178 @@
 # Sub-Store for Cloudflare Workers
 
-在一个 Cloudflare Worker 上部署个人版 [Sub-Store](https://github.com/sub-store-org/Sub-Store)。官方前端由 Workers Static Assets 托管，官方后端通过 QuickJS 运行。一个 SQLite Durable Object 保存数据，无需单独部署前端或创建数据库。
+用一个 Cloudflare Worker 运行 [Sub-Store](https://github.com/sub-store-org/Sub-Store) 官方前后端，管理个人订阅、组合订阅和配置文件。部署时自动创建数据存储，无需单独建库。
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/bootell/Sub-Store-Cloudflare-Workers)
 
-使用上方按钮部署时，Cloudflare 会将原项目的公开仓库复制到你的 Git 账户，并部署到你的 Cloudflare 账户。无需提前 Fork、克隆或修改 README。详见 [Cloudflare 部署按钮说明](https://developers.cloudflare.com/workers/platform/deploy-buttons/)。
+## 网页部署
 
-## 首次部署
+### 1. 生成密钥
 
-### 从 Cloudflare 网页部署
+用密码管理器生成一串随机字符作为 `BACKEND_TOKEN` 的值，或在本机终端运行 `openssl rand -hex 24`。密钥只允许英文字母、数字、下划线和短横线，首次连接时还要用到，请保存好。
 
-1. 运行 `openssl rand -hex 24` 生成 `BACKEND_TOKEN`，保存到密码管理器。手动设置时可用字母、数字、下划线和短横线。
-2. 点击上方按钮，设置新仓库和 Worker 的名称，填入 `BACKEND_TOKEN`。如果未显示输入框，在 Worker 的 **Settings → Variables and Secrets** 中添加同名 Secret。
-3. 将 **Build command** 留空，**Deploy command** 使用 `npm run deploy`。Wrangler 会根据 [wrangler.jsonc](wrangler.jsonc) 自动构建并创建绑定。已有的 Workers Builds 项目若设置了 `npm run build`，升级时请清空该构建命令。
-4. 打开 `https://你的域名/api/connect#<BACKEND_TOKEN>`，替换整个占位符并保留 `#`。验证成功后，浏览器会保存本站后端地址并进入官方前端。此后直接打开首页即可。
+### 2. 创建 Worker
 
-### 部署自己的 Fork
+点击文首的 **Deploy to Cloudflare**，按提示连接 GitHub、设置新仓库名称。根据页面显示的字段填写下表中的值。
 
-Fork 后，按钮仍指向原项目。要部署自己的改动，可通过 [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) 直接连接你的仓库，按上文设置 `BACKEND_TOKEN` 和构建命令。Worker 名称填写 `sub-store`，与 [wrangler.jsonc](wrangler.jsonc) 中的 `name` 一致。
+| 字段 | 填写内容 |
+| --- | --- |
+| 项目名称 / Worker 名称 | `sub-store` |
+| 生产分支和根目录 | 分支 `main`，根目录 `/` |
+| 构建命令 | **留空**。若要从首次发布就关闭默认网址，先看[仅使用自定义域名](#仅使用自定义域名) |
+| 部署命令 | `npx wrangler deploy`，自动填入的 `npm run deploy` 也可保留 |
+| 启用预览构建 | 个人使用可关闭，预览命令保留默认值 |
+| Cloudflare Access | 默认跳过，需要时设置[访问限制](#访问限制) |
+| API 令牌 | 使用 Cloudflare 自动生成的构建令牌，或复用已有令牌 |
+| `BACKEND_TOKEN` | 填入第 1 步的密钥，值里不要加 `/` 或 `#` |
 
-只有希望其他人通过按钮部署你的 Fork 时，才需要把按钮的 `url` 参数改为你的公开仓库地址。
+将 **高级设置 → 变量** 留空，点击 **部署**。如果没有 `BACKEND_TOKEN` 输入框，创建 Worker 后再补填。
 
-### 从本地部署
+<details>
+<summary>没有密钥输入框，或首次构建提示缺少 BACKEND_TOKEN</summary>
 
-使用 Node.js 24 和 npm，在项目根目录执行以下命令。
+密钥要保存在 Worker 的生产环境。[构建变量](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)仅在构建和发布时可用。
 
-```sh
-npm ci
-npm run deploy:first
+1. 进入 **Workers 和 Pages → sub-store → 设置 → 运行时变量和密钥 → 添加变量**。
+2. 选择 **生产**，名称填 `BACKEND_TOKEN`，值填第 1 步的密钥，勾选 **密钥**（Secret），点击 **添加 1 个变量并部署**。
+3. 如果首次构建因缺少密钥失败，回到 **部署**，打开失败的 Git 构建，点击 **重试构建**。只保存密钥不会触发重试。
+
+</details>
+
+在 Worker 的 **部署** 页面确认本次构建对应的版本已就绪，流量为 **100%**。到 **域** 页面复制 `workers.dev` 生产网址，或先[绑定自定义域名](#绑定自定义域名)。
+
+### 3. 连接后端
+
+打开生产网址，在「后端连接配置」里先输入一个 `/`，再粘贴密钥，点击 **连接**。
+
+如果没有弹出连接框，或要更换密钥，请用以下地址连接。将 `<HOST>` 和 `<BACKEND_TOKEN>` 分别替换为域名和密钥，去掉尖括号，保留 `#`。
+
+```text
+https://<HOST>/api/connect#<BACKEND_TOKEN>
 ```
 
-Wrangler 会在需要时引导登录。首次部署会生成 `.secrets/production.json`，并将其中的 `BACKEND_TOKEN` 作为 Secret 上传。按「从 Cloudflare 网页部署」第 4 步连接。
+连接成功后，当前浏览器会记住这个站点。以后直接打开首页即可，更换浏览器或域名后需重新连接。
 
-后续发布执行 `npm run deploy`，沿用云端密钥。`deploy:first` 仅用于首次部署或失败重试。另一台电脑上生成的新密钥会替换原值。
+在「订阅管理」添加订阅，选择目标客户端并复制链接。**普通订阅链接包含管理密钥，拿到完整链接的人也能修改你的数据。**
 
-## 使用
+<details>
+<summary>检查部署结果和接口</summary>
 
-管理、下载和文件接口共用一个 `BACKEND_TOKEN`。
+- Worker 设置中，`BACKEND_TOKEN` 显示已加密，`STORE` 绑定到 `SubStore`。
+- 「我的」页面显示后端版本。刷新后能再次加载订阅列表，新部署显示「你还没有添加订阅」。
+- 在允许访问的网络下，`GET /api/utils/env` 不带密钥返回 `404`。已连接的浏览器请求 `GET /<BACKEND_TOKEN>/api/utils/env` 应返回 `200`，且 JSON 中的 `status` 为 `success`。
 
-| 用途 | 地址 |
+请在网页中自行填写密钥。交给 AI 排查时，隐藏请求路径中的密钥，只提供状态码和错误摘要。
+
+</details>
+
+<details>
+<summary>订阅和文件路径示例</summary>
+
+以下路径接在生产域名后。名称含特殊字符时，建议直接从前端复制链接。
+
+| 用途 | 路径 |
 | --- | --- |
-| 首次连接或更换浏览器 | `https://你的域名/api/connect#<BACKEND_TOKEN>` |
-| 日常管理 | `https://你的域名/` |
-| 单条订阅 | `https://你的域名/<BACKEND_TOKEN>/download/订阅名?target=ClashMeta` |
-| 组合订阅 | `https://你的域名/<BACKEND_TOKEN>/download/collection/组合名?target=ClashMeta` |
-| 配置文件 | `https://你的域名/<BACKEND_TOKEN>/api/file/文件名` |
+| 单条订阅 | `/<BACKEND_TOKEN>/download/demo?target=ClashMeta` |
+| 组合订阅 | `/<BACKEND_TOKEN>/download/collection/group?target=ClashMeta` |
+| 配置文件 | `/<BACKEND_TOKEN>/api/file/config.yaml` |
 
-可直接在官方前端复制链接。订阅处理、脚本、缓存、备份导入导出和数据迁移均由所选版本的官方后端执行。界面中的 `Surge` 表示后端识别到的运行接口，无需安装 Surge。
+</details>
 
-### 运行环境差异
+## 可选配置
 
-- 后端请求从 Cloudflare 发出。设置中的 Surge 代理策略、指定节点和跳过证书验证均不生效。官方的 GitHub 加速地址改写仍可用。
-- 当前运行环境不提供 Surge 系统通知，也缺少官方 age 加密备份所需的流式接口。默认 Gist 备份使用 Base64 编码，解码后可能包含订阅和 Gist 令牌。
-- 订阅和文件的图标可以直接填写其他网站的图片地址，图片来源遵循浏览器默认规则。前端用脚本读取的图标库 JSON 列表与后端 API 共用连接策略，仅允许本站和 `https://raw.githubusercontent.com`。
+### 仅使用自定义域名
 
-### 从旧版迁移或更换密钥
+要同时保留 `workers.dev`，直接[绑定自定义域名](#绑定自定义域名)即可。若要从首次发布就关闭默认网址和预览网址，将下面一行填入 Cloudflare 的 **构建命令**，部署命令保持不变。
 
-- 使用原 Worker、原 `STORE` 绑定和已有的 Durable Object。升级双密钥版本时，先在云端新增 `BACKEND_TOKEN`，再部署新代码。原有订阅和配置继续保存在同一个实例中。
-- 更新密钥后，用新连接地址重新连接浏览器，并在客户端更新订阅地址。确认切换完成后可移除旧版的 `ADMIN_TOKEN` 和 `DOWNLOAD_TOKEN`。
-- 如果本机的 `.dev.vars` 或 `.secrets/production.json` 仍为旧格式，将旧文件移出项目，再使用对应的初始化命令。脚本不会覆盖已有文件。
+```sh
+sed -i '1a "workers_dev": false, "preview_urls": false,' wrangler.jsonc
+```
 
-## 版本升级
+这行命令只修改 Cloudflare 构建环境里的 [wrangler.jsonc](wrangler.jsonc)。如果从本机部署，直接在文件顶层将 [`workers_dev`](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) 和 [`preview_urls`](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/) 设为 `false`。文件中已有这两个字段时，请勿再用上述命令重复插入。
 
-[upstream.json](upstream.json) 固定两个官方发布包的版本及 SHA-256。普通构建只下载锁定的文件，每次都校验内容，校验失败即停止。
+只关闭预览构建仍会保留生产网址。若部署成功但日志显示 `No targets deployed`，继续绑定域名即可。
 
-- **手动升级**　运行 `npm run update && npm test`。检查 `upstream.json` 的变更后，再通过 Workers Builds 或 `npm run deploy` 发布。
-- **可选自动升级**　在 GitHub 仓库的 **Settings → Secrets and variables → Actions → Variables** 新增 `AUTO_UPDATE=true`。工作流每周一北京时间 12:23（UTC 04:23）检查一次，也可手动运行 **Update Sub-Store**。无更新时跳过构建和提交。有更新时先下载校验、运行测试，通过后只提交 `upstream.json`。仓库需允许 Actions 写入目标分支。连接了 [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) 的生产分支会随提交发布，无需向 GitHub 提供 Cloudflare API Token。
-- **回退**　将 `upstream.json` 恢复到上一次测试通过的版本后重新部署。版本回退不会恢复数据库。
+### 绑定自定义域名
 
-## 定时同步
+以 `sub.example.com` 为例，先确认 `example.com` 已接入当前 Cloudflare 账号，且子域名未被占用。
 
-可在 [wrangler.jsonc](wrangler.jsonc) 顶层添加 `"triggers": { "crons": ["0 2 * * *"] }` 并重新部署。示例每天 UTC 02:00 调用官方 `/api/sync/artifacts` 同步远程配置。默认未启用。
+1. 进入 **Workers 和 Pages → sub-store → 域 → 添加域名**。部分界面显示为 **设置 → 域和路由 → 添加 → 自定义域**。
+2. 选择 `example.com`，子域名填 `sub`，环境选 **生产**。若表单只有一个域名输入框，填完整的 `sub.example.com`。
+3. 点击 **添加域名**，等待 [Cloudflare 配置 DNS 和证书](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)。用新域名通过 HTTPS 打开首页并连接后端。
+
+如只使用自定义域名，确认 **Production Worker URL** 和 **Preview URL** 均已关闭。
+
+### 访问限制
+
+如需按地区限制访问，同时让订阅客户端免登录更新，可为这个 Worker 配置 [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)。以下示例仅允许中国大陆出口 IP 访问。
+
+1. 在 **Zero Trust → Access 控制 → 策略** 创建[可复用策略](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/)。名称可填 `China Mainland Only`，操作选 **Service Auth**，包含规则选 **Country → China**。
+2. 在 **Workers 和 Pages → sub-store → 安全性（Access）** 选择 **所有流量**，关联该策略并点击 **应用 Access**。已有策略也可在创建 Worker 时选用。
+3. 使用中国大陆网络检查网页和订阅下载，应无需额外登录。其他地区的请求应被拒绝。使用代理时，以 Cloudflare 识别的出口 IP 为准。
+
+## 常见问题
+
+| 问题 | 处理方法 |
+| --- | --- |
+| 后端版本旁显示 `Surge` | 这是官方后端识别到的运行接口，无需安装 Surge |
+| 首页能打开，后端返回 `404` | 核对生产环境的 `BACKEND_TOKEN`，用当前域名和最新密钥重新连接 |
+| 偶发「数据加载失败」，重试能成功 | 在 **我的 → 前端配置 → API 检测超时** 将默认的 `3000` 改为 `10000` 毫秒并保存。只对当前浏览器生效，无需调整「前端请求超时」 |
+| 首页、图标也很慢或连接重置 | 换一个网络或代理出口对比。延长检测超时只能减少误报 |
+| 订阅客户端收到登录页或 `403` | 核对 [Access 策略](#访问限制)和客户端出口 IP。需要交互登录的策略可能阻止自动更新 |
+| 如何发布自己改过的 Fork？ | 文首的[按钮](https://developers.cloudflare.com/workers/platform/deploy-buttons/)默认复制原仓库。进入 [Cloudflare 控制台](https://dash.cloudflare.com/) 的 **Workers 和 Pages → 创建应用程序 → 来自 Git 仓库**，连接自己的 Fork |
+
+## 更新与维护
+
+### 更新官方前后端
+
+普通部署使用 [upstream.json](upstream.json) 锁定的版本。在自己的 GitHub 仓库启用 Actions 后，可选择以下方式检查新版。
+
+- **手动检查**　选择 **Actions → Update Sub-Store → Run workflow**。
+- **每周检查（可选）**　在 **Settings → Secrets and variables → Actions → Variables** 新建仓库变量 `AUTO_UPDATE`，值填 `true`。[工作流](.github/workflows/update.yml) 计划每周一北京时间 12:23（UTC 04:23）运行。
+
+两种方式在发现新版且测试通过后都会自动提交新的 `upstream.json`，不会更新 npm 依赖或同步原仓库代码。仓库需允许 Actions 写入目标分支。[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) 会在生产分支收到推送后部署，无需向 GitHub 提供 Cloudflare API 令牌。
+
+### 数据与密钥
+
+- **升级与迁移**　先导出备份。更新时沿用原 Worker、`STORE` 绑定和 `default` 实例，删除 Worker 可能同时删除数据。迁移到其他实例时，在新实例中导入备份。
+- **密钥丢失或泄露**　在生产环境替换 `BACKEND_TOKEN`，重新连接浏览器并更新客户端订阅地址。旧链接会失效，原有数据保留。
+- **备份安全**　官方默认 Gist 备份使用 Base64 编码，解码后可能包含订阅和 Gist 令牌。当前环境不支持官方 age 加密备份。
+- **版本回退**　恢复旧版 `upstream.json` 并重新部署可回退程序版本，数据库内容不会随之回退。
+
+<details>
+<summary>定时同步远程配置（可选）</summary>
+
+默认关闭。在 [wrangler.jsonc](wrangler.jsonc) 顶层添加 `"triggers": { "crons": ["0 2 * * *"] }` 并重新部署，每天 UTC 02:00 调用 `/api/sync/artifacts`。此任务与 GitHub 版本更新独立运行。
+
+</details>
 
 ## 本地开发
 
-```sh
-npm ci
-npm run dev
-```
-
-首次启动自动生成 `.dev.vars`，使用其中的密钥访问 `http://localhost:8787/api/connect#<BACKEND_TOKEN>`。本地开发数据保存在 `.wrangler/`。
-
-为避免在终端打印含密钥的请求路径，开发命令默认只显示 Wrangler 警告和错误，启动时可能看不到端口提示。可用 `npm run dev -- --port 8790` 指定端口。架构、开发原则和测试方法见 [开发指南](DEVELOPMENT.md)。
+使用 Node.js 24 和 npm，在仓库根目录运行 `npm ci` 安装依赖。运行 `npm run dev` 后，从自动生成的 `.dev.vars` 取出密钥，打开 `http://localhost:8787/api/connect#<BACKEND_TOKEN>`。开发数据保存在 `.wrangler/`。
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm run build:upstream` | 校验官方发布包，编译 QuickJS 字节码，解压前端 |
-| `npm run check` | TypeScript 严格类型检查 |
-| `npm run bundle` | Wrangler 预演部署，产物写入 `dist/` |
-| `npm test` | 类型检查、预演部署，在本地 workerd 中测试打包产物 |
+| `npm run build:upstream` | 校验并打包官方前后端，部署时自动执行 |
+| `npm run check` | TypeScript 类型检查 |
+| `npm run bundle` | 在本地预演打包，不发布 |
+| `npm test` | 类型检查、打包和本地 workerd 测试 |
+| `npm run update && npm test` | 更新并验证官方前后端版本，发布前检查 `upstream.json` 的变化 |
 
-测试使用虚构订阅，出站请求由 Miniflare 模拟。构建时需要访问 GitHub Releases 或有校验通过的本地缓存。`public/`、`vendor/`、`dist/` 和 `.cache/` 是生成目录，构建会重新生成前端目录。
+构建需要访问 GitHub Releases 或使用已通过校验的本地缓存。QuickJS 运行环境、SQLite Durable Object 存储和测试方法见[开发指南](DEVELOPMENT.md)。
+
+<details>
+<summary>运行环境差异</summary>
+
+后端请求从 Cloudflare 发出。Surge 系统通知、指定代理策略或节点、跳过证书验证均不生效。官方 GitHub 加速地址改写仍可用。图标可以引用外部图片，前端脚本读取的图标库 JSON 仅允许本站和 `https://raw.githubusercontent.com`。
+
+</details>
+
+### 本地部署
+
+安装依赖后，首次部署运行 `npm run deploy:first`，按 Wrangler 提示登录 Cloudflare。脚本会创建 `.secrets/production.json` 并上传其中的 `BACKEND_TOKEN`，用这个密钥连接后端。
+
+后续运行 `npm run deploy` 沿用云端密钥。已有部署时，请勿在新目录里运行 `deploy:first`，否则新生成的密钥会替换原值。
 
 ## 许可
 
-本仓库的适配代码使用 [AGPL-3.0-only](LICENSE)。官方发布包和依赖的来源及许可见 [第三方声明](THIRD_PARTY_NOTICES.md)。
+适配代码采用 [AGPL-3.0-only](LICENSE)。官方发布包和依赖的来源及许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
