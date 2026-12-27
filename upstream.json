@@ -1,0 +1,10 @@
+{
+  "backend": {
+    "version": "2.44.53",
+    "sha256": "322e2c35c1e999341cd1c2ec4f77b566d2b2c9e76c02474d275f5045782011d6"
+  },
+  "frontend": {
+    "version": "2.34.6",
+    "sha256": "76d19dc3fcef5ee6faeefba43e44c9a983fdabad85ff792d0372da6c4d648c5f"
+  }
+}

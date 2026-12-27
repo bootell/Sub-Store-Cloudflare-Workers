@@ -1,0 +1,2 @@
+# 用 openssl rand -hex 24 生成随机值。普通订阅链接包含此密钥，持有者可以管理全部数据。
+BACKEND_TOKEN=

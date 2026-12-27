@@ -1,0 +1,16 @@
+node_modules/
+.wrangler/
+.secrets/
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.cache/
+dist/
+public/
+vendor/
+*.log
+.DS_Store
+sub-store_*.json
+backups/
+*.local.json
