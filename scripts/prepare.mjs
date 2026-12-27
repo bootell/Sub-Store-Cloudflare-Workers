@@ -51,6 +51,9 @@ await writeFile(
   '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Sub-Store</title>' +
     '<body>正在连接 Sub-Store…' + bridge + '</body></html>',
 )
+// 官方 Service Worker 回源读取 /index.html 时，默认的 307 会让子页面导航失败。
+await writeFile('public/_redirects', '/index.html / 200\n')
+
 // 官方前端动态编译模板，脚本仍从本站加载。内置图标列表从 GitHub Raw 读取。
 await writeFile(
   'public/_headers',
@@ -60,6 +63,8 @@ await writeFile(
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
 /
+  Cache-Control: no-store
+/index.html
   Cache-Control: no-store
 /api/connect
   Cache-Control: no-store

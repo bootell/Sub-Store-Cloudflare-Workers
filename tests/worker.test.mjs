@@ -62,6 +62,18 @@ test('静态首页、连接入口和前端子路由均可访问，应用版本�
   assert.equal(env.version, pins.backend.version)
 })
 
+test('官方 Service Worker 缓存未命中时，/index.html 直接返回首页，不重定向', async () => {
+  const home = await worker.dispatchFetch(origin + '/')
+  const html = await home.text()
+  for (const path of ['/index.html', '/index.html?rev=1']) {
+    const response = await worker.dispatchFetch(origin + path, { redirect: 'manual' })
+    assert.equal(response.status, 200, path)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.equal(response.headers.get('content-security-policy'), home.headers.get('content-security-policy'))
+    assert.equal(await response.text(), html)
+  }
+})
+
 test('未配置或使用错误路径时无法进入后端，所有官方路由共用一个前缀', async t => {
   for (const path of ['/api/subs', '/download/demo', '/share/sub/demo', '/' + token + '-other/api/subs']) {
     const response = await worker.dispatchFetch(origin + path, { headers: { 'Sec-Fetch-Mode': 'navigate' } })
